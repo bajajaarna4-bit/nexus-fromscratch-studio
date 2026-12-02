@@ -6,6 +6,7 @@ from typing import Any, Callable, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from app.core.logging import get_logger
+from app.safety.trust import SourceTrustPolicy
 
 logger = get_logger("selflearner.memory.semantic")
 
@@ -80,6 +81,7 @@ class SemanticMemory:
         collection_name: str = "selflearner_memory",
         vector_dim: int = DEFAULT_VECTOR_DIM,
         embedder: Optional[Callable[[str], List[float]]] = None,
+        trust_policy: Optional[SourceTrustPolicy] = None,
     ) -> None:
         if qdrant_url:
             self.qdrant_url = qdrant_url.rstrip("/")
@@ -91,7 +93,8 @@ class SemanticMemory:
         self.collection_name = collection_name
         self.vector_dim = vector_dim
         self.embedder = embedder or (lambda text: generate_deterministic_embedding(text, dim=vector_dim))
-        
+        self.trust_policy = trust_policy or SourceTrustPolicy()
+
         # In-memory / fallback store for instant local queries and resilient offline operation
         self._local_records: Dict[str, SemanticRecord] = {}
 
@@ -141,6 +144,25 @@ class SemanticMemory:
     ) -> SemanticRecord:
         """Embed, store, and index a semantic memory record."""
         rec_id = record_id or str(uuid.uuid4())
+        meta = dict(metadata or {})
+        incoming_trust = self.trust_policy.score_source(source, explicit_score=meta.get("trust_score"))
+        meta.setdefault("trust_score", incoming_trust)
+
+        # Guard against low-trust sources overwriting existing high-trust memories
+        if rec_id in self._local_records:
+            existing = self._local_records[rec_id]
+            trust_eval = self.trust_policy.can_overwrite(
+                existing_source=existing.source,
+                existing_confidence=existing.confidence_score,
+                new_source=source,
+                new_confidence=confidence_score,
+                existing_trust_score=existing.metadata.get("trust_score"),
+                new_trust_score=incoming_trust,
+                record_id=rec_id,
+            )
+            if not trust_eval.allowed_to_overwrite:
+                return existing
+
         vec = embedding if embedding is not None else self.embedder(content)
 
         record = SemanticRecord(
@@ -150,7 +172,7 @@ class SemanticMemory:
             source=source,
             timestamp=datetime.now(timezone.utc),
             confidence_score=max(0.0, min(1.0, confidence_score)),
-            metadata=metadata or {},
+            metadata=meta,
         )
 
         self._local_records[rec_id] = record

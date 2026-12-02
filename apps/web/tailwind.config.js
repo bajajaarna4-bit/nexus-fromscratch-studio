@@ -9,64 +9,37 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        background: "#06080f",
+        background: "#05070e",
         foreground: "#f8fafc",
-        card: "rgba(13, 17, 30, 0.75)",
-        cardBorder: "rgba(255, 255, 255, 0.08)",
-        cardBorderHover: "rgba(255, 255, 255, 0.2)",
         surface: "#0c101d",
         surfaceBorder: "#192238",
-        
-        // Track Accent Colors
-        trackDebate: {
-          DEFAULT: "#818cf8",
-          glow: "rgba(129, 140, 248, 0.35)",
-          bg: "rgba(129, 140, 248, 0.1)"
-        },
-        trackLlm: {
-          DEFAULT: "#2dd4bf",
-          glow: "rgba(45, 212, 191, 0.35)",
-          bg: "rgba(45, 212, 191, 0.1)"
-        },
-        trackClaude: {
-          DEFAULT: "#fbbf24",
-          glow: "rgba(251, 191, 36, 0.35)",
-          bg: "rgba(251, 191, 36, 0.1)"
-        },
-        trackAntigravity: {
-          DEFAULT: "#38bdf8",
-          glow: "rgba(56, 189, 248, 0.35)",
-          bg: "rgba(56, 189, 248, 0.1)"
-        },
-        trackGithub: {
-          DEFAULT: "#f43f5e",
-          glow: "rgba(244, 63, 94, 0.35)",
-          bg: "rgba(244, 63, 94, 0.1)"
-        },
-        trackVercel: {
-          DEFAULT: "#60a5fa",
-          glow: "rgba(96, 165, 250, 0.35)",
-          bg: "rgba(96, 165, 250, 0.1)"
-        }
+        nexusCyan: "#00f0ff",
+        nexusViolet: "#8a2be2",
+        nexusElectric: "#3b82f6",
       },
       fontFamily: {
         sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "sans-serif"],
         mono: ["JetBrains Mono", "Courier New", "monospace"],
       },
       keyframes: {
-        pulseGlow: {
-          "0%, 100%": { opacity: 0.4, transform: "scale(1)" },
-          "50%": { opacity: 0.8, transform: "scale(1.05)" },
+        float: {
+          "0%, 100%": { transform: "translateY(0px)" },
+          "50%": { transform: "translateY(-8px)" },
         },
-        packetFlow: {
-          "0%": { strokeDashoffset: "100" },
-          "100%": { strokeDashoffset: "0" },
-        }
+        pulseGlow: {
+          "0%, 100%": { opacity: "0.45", transform: "scale(1)" },
+          "50%": { opacity: "0.9", transform: "scale(1.04)" },
+        },
+        shimmer: {
+          "0%": { backgroundPosition: "-200% 0" },
+          "100%": { backgroundPosition: "200% 0" },
+        },
       },
       animation: {
+        float: "float 6s ease-in-out infinite",
         "pulse-glow": "pulseGlow 3s ease-in-out infinite",
-        "packet-flow": "packetFlow 2s linear infinite",
-      }
+        shimmer: "shimmer 4s linear infinite",
+      },
     },
   },
   plugins: [],

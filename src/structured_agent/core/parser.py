@@ -168,7 +168,7 @@ class JSONExtractor:
         try:
             json.loads(repaired)
             return repaired
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
             return candidate
 
     @classmethod
@@ -191,6 +191,12 @@ class JSONExtractor:
                     raw_snippet=raw_json_str,
                 )
             return parsed, raw_json_str
+        except (RecursionError, MemoryError) as sys_err:
+            snippet = raw_json_str[:120] + ("..." if len(raw_json_str) > 120 else "")
+            raise JSONExtractionError(
+                f"JSON structure exceeded nesting or memory limits: {type(sys_err).__name__} (snippet: '{snippet}')",
+                raw_snippet=snippet,
+            ) from sys_err
         except json.JSONDecodeError as err:
             if attempt_repair:
                 repaired = cls.repair_truncated_json(raw_json_str)
@@ -198,7 +204,7 @@ class JSONExtractor:
                     parsed = json.loads(repaired)
                     if isinstance(parsed, (dict, list)):
                         return parsed, repaired
-                except json.JSONDecodeError:
+                except (json.JSONDecodeError, RecursionError):
                     pass
 
             snippet = raw_json_str[:120] + ("..." if len(raw_json_str) > 120 else "")

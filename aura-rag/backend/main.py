@@ -1,8 +1,13 @@
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
-from fastapi import FastAPI, status
+
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 from api.v1.auth import router as auth_router
+from api.v1.documents import router as documents_router
+from api.v1.feedback_and_learning import router as learning_router
+from api.v1.query import router as query_router
 from api.v1.workspaces import router as workspaces_router
 from core.config import settings
 from infrastructure.db.session import init_db
@@ -39,10 +44,13 @@ app.add_middleware(
 # API Routers
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(workspaces_router, prefix="/api/v1")
+app.include_router(documents_router, prefix="/api/v1")
+app.include_router(query_router, prefix="/api/v1")
+app.include_router(learning_router, prefix="/api/v1")
 
 
 @app.get("/", tags=["Root"])
-async def root():
+async def root() -> dict[str, str]:
     return {
         "platform": "AURA RAG",
         "tagline": "Zero-Gravity Citation-Grounded RAG Platform",
@@ -53,7 +61,7 @@ async def root():
 
 
 @app.get("/health", tags=["Health"])
-async def health_check():
+async def health_check() -> dict[str, str]:
     return {
         "status": "healthy",
         "environment": settings.ENVIRONMENT,
@@ -63,7 +71,7 @@ async def health_check():
 
 
 @app.get("/ready", tags=["Health"])
-async def readiness_check():
+async def readiness_check() -> dict[str, str]:
     return {"status": "ready"}
 
 

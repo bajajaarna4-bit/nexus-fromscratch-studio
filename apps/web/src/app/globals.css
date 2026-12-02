@@ -3,19 +3,12 @@
 @tailwind utilities;
 
 :root {
-  --background: #06080f;
+  --background: #05070e;
   --foreground: #f8fafc;
-  --card-bg: rgba(13, 17, 30, 0.75);
-  --card-border: rgba(255, 255, 255, 0.08);
-  --accent-glow: rgba(56, 189, 248, 0.25);
 }
 
-.light {
-  --background: #f8fafc;
-  --foreground: #090d16;
-  --card-bg: rgba(255, 255, 255, 0.85);
-  --card-border: rgba(0, 0, 0, 0.08);
-  --accent-glow: rgba(14, 165, 233, 0.15);
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -23,62 +16,45 @@ body {
   background: var(--background);
   font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
   overflow-x: hidden;
-  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* Glassmorphism utility */
 .glass-panel {
-  background: var(--card-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--card-border);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+  background: rgba(12, 16, 29, 0.65);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45);
 }
 
-.glass-panel-hover {
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+.glow-cyan {
+  box-shadow: 0 0 28px rgba(0, 240, 255, 0.28);
 }
-.glass-panel-hover:hover {
-  border-color: rgba(255, 255, 255, 0.22);
-  transform: translateY(-2px);
-  box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.45);
+
+.glow-violet {
+  box-shadow: 0 0 28px rgba(138, 43, 226, 0.28);
+}
+
+/* Subtle grid overlay */
+.bg-grid-pattern {
+  background-size: 48px 48px;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
 }
 
 /* Custom scrollbars */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(10, 14, 25, 0.5);
+  background: rgba(5, 7, 14, 0.8);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 4px;
+  background: rgba(0, 240, 255, 0.25);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
-}
-
-/* Step-through diagram SVG styles */
-.diagram-packet {
-  stroke-dasharray: 6 12;
-  animation: diagramFlow 1.5s linear infinite;
-}
-
-@keyframes diagramFlow {
-  from {
-    stroke-dashoffset: 24;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-/* Code block highlighting aesthetics */
-pre {
-  background: #090d16 !important;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0.5rem;
-  padding: 1rem;
+  background: rgba(0, 240, 255, 0.5);
 }

@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.db
+*.sqlite
+.env
+
+# Node / Next.js
+node_modules/
+frontend/.next/
+frontend/out/
+.vercel/
+npm-debug.log*
+pnpm-debug.log*
+
+.vercel

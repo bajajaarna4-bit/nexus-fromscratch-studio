@@ -1,107 +1,156 @@
-import React from "react";
+"use client";
+
+import React, { useState } from "react";
 import { Header } from "@/components/Header";
 import { SystemHealth } from "@/components/SystemHealth";
-import { ArchitectureOverview } from "@/components/ArchitectureOverview";
-import { Terminal, BookOpen, Layers, PlayCircle, ExternalLink } from "lucide-react";
+import { AgentChatPanel } from "@/components/AgentChatPanel";
+import { BrainView } from "@/components/BrainView";
+import { TaskTimeline } from "@/components/TaskTimeline";
+import { LearningProgressChart } from "@/components/LearningProgressChart";
+import { IngestionPanel } from "@/components/IngestionPanel";
+import { SafetyApprovalQueue } from "@/components/SafetyApprovalQueue";
+import { useLiveDashboard } from "@/lib/useLiveDashboard";
+import { Brain, LayoutDashboard, ShieldAlert, UploadCloud, Radio } from "lucide-react";
+
+type TabId = "overview" | "brain" | "ingest" | "safety";
 
 export default function DashboardPage() {
+  const { snapshot, wsConnected, agentThinking, messages, sendChat, requestSnapshot } =
+    useLiveDashboard();
+  const [activeTab, setActiveTab] = useState<TabId>("overview");
+
+  const tabs: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: "overview", label: "Command Deck", icon: LayoutDashboard },
+    { id: "brain", label: "Brain & Timeline", icon: Brain },
+    { id: "ingest", label: "Ingestion & Progress", icon: UploadCloud },
+    { id: "safety", label: "Safety & Approvals", icon: ShieldAlert },
+  ];
+
+  const pendingApprovals =
+    snapshot?.safety.approvals.filter((a) => a.status === "pending").length ?? 0;
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#090d16] text-slate-100">
+    <div className="min-h-screen flex flex-col bg-[#070b14] text-slate-100">
       <Header />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* Hero Section */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-b from-indigo-950/40 via-slate-900/60 to-slate-950 border border-indigo-500/20 p-8 sm:p-10 shadow-2xl">
-          <div className="relative z-10 max-w-3xl">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-4">
-              <span>🚀 Autonomous Self-Improving Loop</span>
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Top Command Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl bg-slate-900/60 backdrop-blur-md border border-indigo-500/20 px-5 py-4 shadow-xl">
+          <div>
+            <div className="flex items-center space-x-2">
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight bg-gradient-to-r from-white via-cyan-200 to-indigo-300 bg-clip-text text-transparent">
+                SelfLearner Mission Control
+              </h1>
+              <span
+                className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                  wsConnected
+                    ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
+                    : "bg-amber-500/10 text-amber-300 border-amber-500/30"
+                }`}
+              >
+                <Radio className={`w-2.5 h-2.5 ${wsConnected ? "animate-pulse" : ""}`} />
+                <span>{wsConnected ? "LIVE STREAM" : "CONNECTING"}</span>
+              </span>
             </div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-              SelfLearner Mission Control
-            </h1>
-            <p className="mt-3 text-sm sm:text-base text-slate-300 leading-relaxed">
-              Scaffolding active. Ready for self-learning agent loop implementation: plan tasks,
-              execute code securely in isolated sandboxes, evaluate output criteria, and synthesize
-              learned skills directly into permanent memory.
+            <p className="text-xs text-slate-400 mt-0.5">
+              Autonomous agent telemetry, three-tier memory brain, skill synthesis, and safety gate
             </p>
+          </div>
 
-            <div className="mt-6 flex flex-wrap gap-3">
-              <a
-                href="http://localhost:8000/docs"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center space-x-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-lg shadow-indigo-600/30 transition-colors"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>FastAPI Swagger Docs</span>
-                <ExternalLink className="w-3 h-3 ml-0.5 opacity-70" />
-              </a>
-
-              <a
-                href="http://localhost:8000/health"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center space-x-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition-colors"
-              >
-                <Terminal className="w-4 h-4" />
-                <span>Raw /health JSON</span>
-                <ExternalLink className="w-3 h-3 ml-0.5 opacity-70" />
-              </a>
-            </div>
+          {/* Navigation Tabs */}
+          <div className="flex flex-wrap gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-800">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    isActive
+                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                      : "text-slate-400 hover:text-white hover:bg-slate-800/70"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                  {tab.id === "safety" && pendingApprovals > 0 && (
+                    <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-slate-950 font-bold">
+                      {pendingApprovals}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Live System Health */}
-        <SystemHealth />
-
-        {/* Architecture Modules */}
-        <ArchitectureOverview />
-
-        {/* Quick Commands & Scaffolding Checklist */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8">
-          <div className="bg-slate-900/50 border border-slate-800 rounded-xl p-6">
-            <div className="flex items-center space-x-2.5 mb-4">
-              <Terminal className="w-4 h-4 text-indigo-400" />
-              <h3 className="text-sm font-semibold text-white">Docker Compose Commands</h3>
+        {/* Overview / Command Deck */}
+        {activeTab === "overview" && (
+          <div className="space-y-6 animate-fade-in">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-5">
+                <AgentChatPanel
+                  messages={messages}
+                  agentThinking={agentThinking}
+                  wsConnected={wsConnected}
+                  onSend={sendChat}
+                />
+              </div>
+              <div className="lg:col-span-7">
+                <BrainView
+                  counts={snapshot?.brain.memory_counts}
+                  lessons={snapshot?.brain.recent_lessons ?? []}
+                  skills={snapshot?.brain.learned_skills ?? []}
+                />
+              </div>
             </div>
-            <div className="bg-slate-950 rounded-lg p-3.5 border border-slate-800/80 font-mono text-xs text-slate-300 space-y-2">
-              <div className="text-slate-500"># Start backend, frontend & sandbox</div>
-              <div className="text-emerald-400 font-medium">docker compose up --build</div>
-              <div className="text-slate-500 pt-1"># Health check probe</div>
-              <div className="text-indigo-300">curl http://localhost:8000/health</div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <TaskTimeline tasks={snapshot?.timeline ?? []} />
+              <LearningProgressChart
+                progress={snapshot?.learning_progress}
+                onBenchmarkComplete={requestSnapshot}
+              />
             </div>
+
+            <IngestionPanel onComplete={requestSnapshot} />
+            <SafetyApprovalQueue />
+            <SystemHealth />
           </div>
+        )}
 
-          <div className="bg-slate-900/50 border border-slate-800 rounded-xl p-6">
-            <div className="flex items-center space-x-2.5 mb-4">
-              <Layers className="w-4 h-4 text-emerald-400" />
-              <h3 className="text-sm font-semibold text-white">Scaffolding Status</h3>
-            </div>
-            <ul className="space-y-2 text-xs text-slate-300">
-              <li className="flex items-center justify-between py-1 border-b border-slate-800/60">
-                <span>FastAPI Backend Gateway</span>
-                <span className="text-emerald-400 font-medium font-mono">Ready (8000)</span>
-              </li>
-              <li className="flex items-center justify-between py-1 border-b border-slate-800/60">
-                <span>Next.js + Tailwind Dashboard</span>
-                <span className="text-emerald-400 font-medium font-mono">Ready (3000)</span>
-              </li>
-              <li className="flex items-center justify-between py-1 border-b border-slate-800/60">
-                <span>Structured JSON Logging</span>
-                <span className="text-emerald-400 font-medium font-mono">Configured</span>
-              </li>
-              <li className="flex items-center justify-between py-1">
-                <span>Isolated Execution Sandbox</span>
-                <span className="text-indigo-400 font-medium font-mono">Configured</span>
-              </li>
-            </ul>
+        {/* Brain & Timeline Tab */}
+        {activeTab === "brain" && (
+          <div className="space-y-6 animate-fade-in">
+            <BrainView
+              counts={snapshot?.brain.memory_counts}
+              lessons={snapshot?.brain.recent_lessons ?? []}
+              skills={snapshot?.brain.learned_skills ?? []}
+            />
+            <TaskTimeline tasks={snapshot?.timeline ?? []} />
           </div>
-        </div>
+        )}
+
+        {/* Ingestion & Progress Tab */}
+        {activeTab === "ingest" && (
+          <div className="space-y-6 animate-fade-in">
+            <IngestionPanel onComplete={requestSnapshot} />
+            <LearningProgressChart
+              progress={snapshot?.learning_progress}
+              onBenchmarkComplete={requestSnapshot}
+            />
+          </div>
+        )}
+
+        {/* Safety & Approvals Tab */}
+        {activeTab === "safety" && (
+          <div className="space-y-6 animate-fade-in">
+            <SafetyApprovalQueue />
+            <SystemHealth />
+          </div>
+        )}
       </main>
-
-      <footer className="border-t border-slate-800/80 py-6 text-center text-xs text-slate-500">
-        SelfLearner System Scaffolding &copy; {new Date().getFullYear()} &bull; Python 3.11 &bull; Next.js 14 &bull; Docker Compose
-      </footer>
     </div>
   );
 }

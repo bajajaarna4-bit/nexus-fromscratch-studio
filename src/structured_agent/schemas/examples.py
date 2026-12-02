@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from structured_agent.schemas.base import BaseSchema
+from structured_agent.schemas.registry import default_registry
 
 # -------------------------------------------------------------------------
 # Example 1: ExtractedInvoice (Nested models, Enums, Literals, Cross-field Math)
@@ -281,3 +282,9 @@ class ResearchSummary(BaseSchema):
             )
 
         return self
+
+
+# Register built-in example schemas in the default registry
+default_registry.register(ExtractedInvoice, name="invoice", version="v2", is_latest=True)
+default_registry.register(SupportTicketTriage, name="ticket", version="v1", is_latest=True)
+default_registry.register(ResearchSummary, name="research", version="v1", is_latest=True)

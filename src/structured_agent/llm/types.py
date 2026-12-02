@@ -59,4 +59,5 @@ class LLMResponse(BaseSchema):
     model: str
     usage: TokenUsage = Field(default_factory=TokenUsage)
     finish_reason: str = "stop"
+    tool_calls: list[ToolCallPayload] = Field(default_factory=list)
     raw_response: dict[str, Any] = Field(default_factory=dict)

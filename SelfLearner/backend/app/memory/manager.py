@@ -224,21 +224,23 @@ class MemoryManager:
 
                 sim = cosine_similarity(r1.embedding, r2.embedding)
                 if sim >= similarity_threshold:
-                    # Near-duplicate found -> merge into r1 and mark r2 for deletion
-                    best_confidence = max(r1.confidence_score, r2.confidence_score)
-                    merged_meta = {**r2.metadata, **r1.metadata, "consolidated_from": [r1.id, r2.id]}
-                    merged_source = f"{r1.source}+{r2.source}" if r1.source != r2.source else r1.source
-                    
-                    # Update r1
-                    r1.confidence_score = best_confidence
-                    r1.metadata = merged_meta
-                    r1.source = merged_source
-                    
-                    to_delete.add(r2.id)
+                    # Preserve the higher-trust record as primary so low-trust content never overwrites high-trust memories
+                    t1 = float(r1.metadata.get("trust_score", self.semantic.trust_policy.score_source(r1.source)))
+                    t2 = float(r2.metadata.get("trust_score", self.semantic.trust_policy.score_source(r2.source)))
+                    primary, secondary = (r1, r2) if t1 >= t2 else (r2, r1)
+
+                    best_confidence = max(primary.confidence_score, secondary.confidence_score)
+                    merged_meta = {**secondary.metadata, **primary.metadata, "consolidated_from": [primary.id, secondary.id]}
+                    primary.confidence_score = best_confidence
+                    primary.metadata = merged_meta
+
+                    to_delete.add(secondary.id)
                     report.duplicates_merged += 1
                     report.details.append(
-                        f"Merged duplicate semantic records '{r2.id}' into '{r1.id}' (sim={round(sim, 3)})"
+                        f"Merged duplicate semantic records '{secondary.id}' into '{primary.id}' (sim={round(sim, 3)})"
                     )
+                    if primary is r2:
+                        break
 
         for del_id in to_delete:
             await self.semantic.delete(del_id)

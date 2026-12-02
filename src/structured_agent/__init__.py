@@ -1,8 +1,12 @@
 """Structured Output Agent public API."""
 
+from structured_agent.core.agent import MaxStepsExceededError, StructuredAgent
+from structured_agent.core.config import AgentSettings, get_settings
 from structured_agent.core.enforcer import OutputEnforcer
 from structured_agent.core.parser import JSONExtractionError, JSONExtractor
+from structured_agent.llm.anthropic_adapter import AnthropicAdapter
 from structured_agent.llm.mock_adapter import MockLLM
+from structured_agent.llm.openai_adapter import OpenAIAdapter
 from structured_agent.llm.protocol import LLMClient
 from structured_agent.llm.types import ChatMessage, LLMResponse, Role, TokenUsage, ToolCallPayload
 from structured_agent.retry.engine import RetryEngine
@@ -45,6 +49,8 @@ from structured_agent.tools.registry import ToolNotFoundError, ToolRegistry, def
 __version__ = "0.1.0"
 
 __all__ = [
+    "AgentSettings",
+    "AnthropicAdapter",
     "AttemptRecord",
     "BaseSchema",
     "ChatMessage",
@@ -54,7 +60,9 @@ __all__ = [
     "JSONExtractor",
     "LLMClient",
     "LLMResponse",
+    "MaxStepsExceededError",
     "MockLLM",
+    "OpenAIAdapter",
     "OutputEnforcer",
     "ResearchSummary",
     "RetryEngine",
@@ -65,6 +73,7 @@ __all__ = [
     "SchemaNotFoundError",
     "SchemaRegistry",
     "SchemaRegistryError",
+    "StructuredAgent",
     "StructuredOutputError",
     "StructuredToolError",
     "StructuredValidationError",
@@ -85,6 +94,7 @@ __all__ = [
     "default_tool_registry",
     "extract_validation_errors",
     "flaky_service",
+    "get_settings",
     "validated_tool",
     "web_fetch",
 ]

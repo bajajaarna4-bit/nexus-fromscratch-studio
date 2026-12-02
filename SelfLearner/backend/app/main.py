@@ -5,8 +5,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.router import api_router
+from app.api.routes.agent import router as agent_router
 from app.api.routes.health import router as health_router
 from app.api.routes.ingest import router as ingest_router
+from app.api.routes.metrics import router as metrics_router
+from app.api.routes.safety import router as safety_router
+from app.api.routes.ws import router as ws_router
+from app.api.routes.ws import router as ws_router
+from app.api.routes.ws import router as ws_router
 from app.core.config import get_settings
 from app.core.logging import get_logger, setup_logging
 from app.core.middleware import RequestContextMiddleware
@@ -63,7 +69,11 @@ def create_application() -> FastAPI:
 
     # Top-level direct routes
     application.include_router(health_router)
+    application.include_router(agent_router)
     application.include_router(ingest_router)
+    application.include_router(metrics_router)
+    application.include_router(safety_router)
+    application.include_router(ws_router)
 
     # Versioned API routes /api/v1/...
     application.include_router(api_router)

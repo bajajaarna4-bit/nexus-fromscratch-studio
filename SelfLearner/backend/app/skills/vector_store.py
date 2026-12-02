@@ -78,20 +78,21 @@ class SkillVectorStore:
 
         records = await self.semantic_memory.search(
             query=clean_query,
-            k=k,
-            min_similarity=min_similarity,
+            limit=k,
+            score_threshold=min_similarity,
         )
 
         matches: List[Dict[str, Any]] = []
         for r in records:
-            meta = r.metadata or {}
+            rec = r.record
+            meta = rec.metadata or {}
             matches.append({
-                "skill_id": meta.get("skill_id", r.id),
+                "skill_id": meta.get("skill_id", rec.id),
                 "name": meta.get("name", ""),
                 "description": meta.get("description", ""),
                 "active_version": meta.get("active_version", 1),
                 "success_rate": meta.get("success_rate", 1.0),
-                "similarity_score": round(r.similarity_score, 4),
+                "similarity_score": round(r.score, 4),
                 "tags": meta.get("tags", []),
                 "input_schema": meta.get("input_schema", {}),
                 "output_schema": meta.get("output_schema", {}),

@@ -1,21 +1,27 @@
-from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from api.dependencies import get_current_user, verify_workspace_access
 from domain.entities.user import User
 from domain.entities.workspace import Workspace, WorkspaceMember
-from domain.schemas.workspace_schema import WorkspaceCreate, WorkspaceMemberAdd, WorkspaceResponse, WorkspaceUpdate
+from domain.schemas.workspace_schema import (
+    WorkspaceCreate,
+    WorkspaceMemberAdd,
+    WorkspaceResponse,
+    WorkspaceUpdate,
+)
 from infrastructure.db.session import get_db
 
 router = APIRouter(prefix="/workspaces", tags=["Workspaces"])
 
 
-@router.get("", response_model=List[WorkspaceResponse])
+@router.get("", response_model=list[WorkspaceResponse])
 async def list_user_workspaces(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> List[WorkspaceResponse]:
+) -> list[WorkspaceResponse]:
     """Retrieve all workspaces where the current user is an owner or member."""
     stmt = (
         select(Workspace)
@@ -112,7 +118,7 @@ async def add_workspace_member(
     workspace: Workspace = Depends(verify_workspace_access),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> dict:
+) -> dict[str, str]:
     """Add a new member to the workspace."""
     if workspace.owner_id != current_user.id and not current_user.is_superuser:
         raise HTTPException(

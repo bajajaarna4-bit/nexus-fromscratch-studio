@@ -1,13 +1,20 @@
 """Command-line interface for the Structured Output Agent."""
 
 import asyncio
+import json
 import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import click
 
+import structured_agent.schemas.examples  # noqa: F401 - registers built-in schemas
+from structured_agent.core.agent import StructuredAgent
+from structured_agent.core.config import AgentSettings
+from structured_agent.llm.mock_adapter import MockLLM
 from structured_agent.logging.store import SQLAlchemyValidationFailureStore
-from structured_agent.schemas.registry import default_registry
+from structured_agent.retry.exceptions import StructuredOutputError
+from structured_agent.schemas.registry import SchemaNotFoundError, default_registry
 
 
 def parse_since_duration(since_str: str) -> datetime:
@@ -160,6 +167,107 @@ def failures(
         await store.close()
 
     asyncio.run(_run_analysis())
+
+
+@main.command(name="run")
+@click.option(
+    "--schema",
+    required=True,
+    help="Target schema identifier (e.g. 'invoice@v2', 'ticket@v1', 'research@v1').",
+)
+@click.option(
+    "--input",
+    "input_file",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=None,
+    help="Path to input text file.",
+)
+@click.option(
+    "--prompt",
+    "prompt_text",
+    default=None,
+    help="Direct prompt text (alternative to --input).",
+)
+@click.option(
+    "--json",
+    "json_output",
+    is_flag=True,
+    default=False,
+    help="Emit machine-readable JSON output.",
+)
+@click.option(
+    "--provider",
+    type=click.Choice(["openai", "anthropic", "mock"]),
+    default=None,
+    help="Override configured LLM provider.",
+)
+@click.option(
+    "--model",
+    default=None,
+    help="Override model name.",
+)
+@click.option(
+    "--mock-response",
+    default=None,
+    help="Scripted JSON response when using the mock provider.",
+)
+def run_command(
+    schema: str,
+    input_file: Path | None,
+    prompt_text: str | None,
+    json_output: bool,
+    provider: str | None,
+    model: str | None,
+    mock_response: str | None,
+) -> None:
+    """Execute the Structured Output Agent on an input file or prompt."""
+    if input_file is None and prompt_text is None:
+        raise click.UsageError("Either '--input' or '--prompt' must be provided.")
+
+    content = input_file.read_text(encoding="utf-8") if input_file is not None else (prompt_text or "")
+
+    try:
+        target_schema = default_registry.get(schema)
+    except SchemaNotFoundError as err:
+        raise click.ClickException(str(err)) from err
+
+    settings = AgentSettings()
+    if provider is not None:
+        settings = settings.model_copy(update={"provider": provider})
+    if model is not None:
+        settings = settings.model_copy(update={"model_name": model})
+
+    client = None
+    if settings.provider == "mock" and mock_response is not None:
+        client = MockLLM(responses=[mock_response], default_model=settings.model_name)
+
+    agent = StructuredAgent(client=client, settings=settings)
+
+    async def _execute() -> None:
+        try:
+            result = await agent.run(prompt=content, output_schema=target_schema, tools=[])
+            if json_output:
+                click.echo(result.model_dump_json(indent=2))
+            else:
+                click.echo(f"[OK] Validated {target_schema.__name__}:")
+                click.echo(json.dumps(result.model_dump(mode="json"), indent=2))
+        except StructuredOutputError as err:
+            if json_output:
+                error_payload = {
+                    "status": "error",
+                    "error_type": "StructuredOutputError",
+                    "schema": err.schema_name,
+                    "attempts": len(err.attempts),
+                    "message": str(err),
+                }
+                click.echo(json.dumps(error_payload, indent=2), err=True)
+            else:
+                click.echo(f"[ERROR] {err}", err=True)
+            raise SystemExit(1) from err
+        finally:
+            await agent.store.close()
+
+    asyncio.run(_execute())
 
 
 if __name__ == "__main__":

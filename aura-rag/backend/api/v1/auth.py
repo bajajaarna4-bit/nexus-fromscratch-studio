@@ -1,13 +1,25 @@
-from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.dependencies import get_current_user
 from core.config import settings
-from core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
+from core.security import (
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    hash_password,
+    verify_password,
+)
 from domain.entities.user import User
 from domain.entities.workspace import Workspace, WorkspaceMember
-from api.dependencies import get_current_user
-from domain.schemas.auth_schema import RefreshTokenRequest, Token, UserLogin, UserRegister, UserResponse
+from domain.schemas.auth_schema import (
+    RefreshTokenRequest,
+    Token,
+    UserLogin,
+    UserRegister,
+    UserResponse,
+)
 from infrastructure.db.session import get_db
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])

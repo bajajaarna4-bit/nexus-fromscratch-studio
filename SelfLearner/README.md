@@ -66,8 +66,11 @@ flowchart TD
      - `retrieve(query, k, tiers)`: Unified multi-tier retrieval returning semantic similarity matches, episodic past blueprints, and short-term context.
      - `forget(id, tier)`: Targeted or global memory deletion.
      - `consolidate(similarity_threshold)`: Deduplicates near-identical semantic records (merging metadata and confidence scores), promotes successful/failed episodic recipes into permanent semantic strategies, and compacts short-term context.
-3. **Dynamic Skills Registry (`/backend/skills`)**:
-   - Manages base built-in tools alongside dynamically synthesized, verified skills acquired during autonomous task execution.
+3. **Skill Library (`/backend/skills`)**:
+   - **Automatic Skill Extraction (`extractor.py`)**: Extracts working code solutions from completed tasks into modular skills with `name`, `description`, `input_schema`, `output_schema`, `code`, and `unittest` `tests`.
+   - **Pre-Save Sandbox Verification (`sandbox_runner.py`)**: Runs every skill's unit tests inside the isolated sandbox before saving or upgrading.
+   - **Vector Indexing & Retrieval (`vector_store.py`)**: Embeds skill descriptions into a dedicated Qdrant collection (`skills`) for semantic retrieval.
+   - **Versioning & Automatic Rollback (`library.py`)**: Maintains immutable versions (`v1`, `v2`, ...) and automatically rolls back to the previous stable version if a new version's tests fail or its runtime success rate drops below threshold.
 4. **Knowledge Ingestion & Autonomous Learn Mode (`/backend/ingestion`)**:
    - **Multi-Source Fetchers (`fetchers.py`)**:
      - Web URLs (`WebFetcher`): HTML cleanup, boilerplate and script stripping, title resolution.
@@ -93,11 +96,13 @@ flowchart TD
      - `GET /ingest/{job_id}` (track background job status).
      - `GET /ingest` (list recent ingestion jobs).
      - `POST /ingest/learn` (initiate autonomous topic research).
-5. **Evaluation & Reflection Engine (`/backend/evaluation/reflection.py`)**:
-   - **Structured Post-Task Self-Critique**: After every task, generates a `TaskReflection` containing `what_worked`, `what_failed`, `root_cause`, and a `concrete_lesson`.
-   - **Dedicated 'lessons' Vector Store**: Embeds and indexes concrete lessons in a dedicated Qdrant vector collection (`lessons`) with contextual domain tags.
-   - **Pre-Task Lesson Prompt Injection**: Proactively queries top matching lessons before planning and injects them directly into the agent's planning prompt.
-   - **Longitudinal Improvement Metrics (`TaskImprovementTracker`)**: Tracks sequential attempts per task type (`code_execution`, `file_operations`, `information_retrieval`, etc.) and calculates performance deltas across iterations, duration, and success rates to verify whether the agent is improving over time.
+5. **Evaluation, Reflection, Curriculum & Benchmarks (`/backend/evaluation`)**:
+   - **Structured Post-Task Self-Critique (`reflection.py`)**: After every task, generates a `TaskReflection` (`what_worked`, `what_failed`, `root_cause`, `concrete_lesson`) and stores lessons in a dedicated `lessons` vector collection.
+   - **Pre-Task Lesson Prompt Injection**: Queries top matching lessons before planning and injects them into the agent's planning prompt.
+   - **Longitudinal Improvement Metrics (`TaskImprovementTracker`)**: Tracks sequential attempts per task type and verifies whether performance improves over time.
+   - **Curriculum Engine (`curriculum.py`)**: Analyzes episodic and semantic memory to detect knowledge gaps (repeated failures, low-confidence topics), generates targeted practice tasks, and schedules them during idle windows.
+   - **Weekly Benchmark Evaluation Suite (`benchmarks.py`)**: Runs standardized benchmark tasks weekly, persists historical scores in SQLite, and computes longitudinal trend reports (`BenchmarkTrendReport`).
+   - **Metrics API (`/backend/app/api/routes/metrics.py`)**: Exposes unified metrics and triggers via `GET /metrics`, `GET /metrics/curriculum`, `POST /metrics/curriculum/analyze`, `POST /metrics/curriculum/practice`, `GET /metrics/benchmarks`, and `POST /metrics/benchmarks/run`.
 6. **Isolated Sandbox (`/sandbox`)**:
    - Unprivileged container runtime for secure code execution, testing, and script execution without host or network compromise.
 7. **Mission Control Dashboard (`/frontend`)**:
@@ -140,19 +145,26 @@ SelfLearner/
 │   │   │   ├── semantic.py      # Qdrant vector memory with embeddings & cosine search
 │   │   │   ├── episodic.py      # SQLite task execution store (goals, steps, outcomes)
 │   │   │   └── manager.py       # MemoryManager (store, retrieve, forget, consolidate)
-│   │   ├── skills/              # Tools and dynamic skill synthesis
+│   │   ├── skills/              # Skill Library, extraction, sandbox testing & rollback
 │   │   │   ├── __init__.py
-│   │   │   └── registry.py      # SkillRegistry, BaseSkill, SkillDefinition
+│   │   │   ├── models.py        # Skill, SkillVersion, RollbackRecord, SkillTestResult
+│   │   │   ├── sandbox_runner.py# Isolated sandbox test & execution runner
+│   │   │   ├── vector_store.py  # Semantic skill indexing & description lookup
+│   │   │   ├── extractor.py     # LLM & AST-based skill extraction
+│   │   │   ├── library.py       # Versioning, pre-save validation, & automatic rollback
+│   │   │   └── registry.py      # SkillRegistry, BaseSkill, LearnedSkill
 │   │   ├── ingestion/           # Knowledge ingestion & autonomous learn mode
 │   │   │   ├── __init__.py
 │   │   │   ├── fetchers.py      # Multi-source fetchers (Web, PDF, Text, GitHub, YouTube)
 │   │   │   ├── pipeline.py      # 6-phase pipeline (fetch, clean, chunk, embed, dedupe, store)
 │   │   │   ├── queue.py         # Async background worker queue & job status tracker
 │   │   │   └── learn_mode.py    # AutonomousTopicLearner (search, read, summarize, citations)
-│   │   ├── evaluation/          # Self-reflection and critique engine
+│   │   ├── evaluation/          # Self-reflection, curriculum engine & weekly benchmarks
 │   │   │   ├── __init__.py
 │   │   │   ├── evaluator.py     # BaseEvaluator, EvaluationResult, EvaluationScore
-│   │   │   └── reflection.py    # ReflectionModule, LessonsVectorStore, TaskImprovementTracker
+│   │   │   ├── reflection.py    # ReflectionModule, LessonsVectorStore, TaskImprovementTracker
+│   │   │   ├── curriculum.py    # CurriculumEngine, KnowledgeGap, PracticeTask
+│   │   │   └── benchmarks.py    # BenchmarkSuite, BenchmarkRun, BenchmarkTrendReport
 │   │   └── api/                 # REST Gateway
 │   │       ├── __init__.py
 │   │       ├── router.py        # Central API router aggregator
@@ -160,14 +172,17 @@ SelfLearner/
 │   │           ├── __init__.py
 │   │           ├── health.py    # System health check endpoint (/health)
 │   │           ├── agent.py     # Agent status scaffolding endpoint
-│   │           └── ingest.py    # Ingestion & Learn Mode endpoints (/ingest, /ingest/learn)
+│   │           ├── ingest.py    # Ingestion & Learn Mode endpoints (/ingest, /ingest/learn)
+│   │           └── metrics.py   # Unified metrics, curriculum & benchmark endpoints (/metrics)
 │   └── tests/
 │       ├── __init__.py
 │       ├── test_health.py       # Backend verification tests
 │       ├── test_memory.py       # Three-tier memory test suite
 │       ├── test_agent.py        # Reasoning loop & provider test suite
 │       ├── test_reflection.py   # Reflection & improvement tracking test suite
-│       └── test_ingestion.py    # Ingestion fetchers, pipeline, queue & learn mode tests
+│       ├── test_ingestion.py    # Ingestion fetchers, pipeline, queue & learn mode tests
+│       ├── test_skills.py       # Skill Library, sandbox testing & rollback tests
+│       └── test_curriculum_and_benchmarks.py # Curriculum Engine, benchmarks & metrics API tests
 ├── frontend/                    # Next.js + Tailwind CSS Dashboard
 │   ├── Dockerfile               # Multi-stage production container
 │   ├── package.json             # Next.js 14, React 18, Tailwind, Lucide

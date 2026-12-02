@@ -1,5 +1,6 @@
 from sqlalchemy import Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
+
 from domain.entities.base import Base, TimestampMixin
 
 

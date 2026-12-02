@@ -76,16 +76,44 @@ async def cancel_run(
 
 
 @router.get("/sse/{task_id}")
-async def sse_agent_stream(task_id: str) -> StreamingResponse:
+async def sse_agent_stream(
+    task_id: str,
+    goal: str | None = None,
+    force_bad_first_step: bool = False,
+    force_degrade: bool = False,
+) -> StreamingResponse:
     """Server-Sent Events (SSE) live stream of Observe->Think->Act->Reflect states."""
     async def event_generator():
+        # If task is not in memory (e.g., stateless serverless instance) and goal is provided,
+        # stream directly from the ReAct engine in this invocation.
+        if (
+            goal
+            and task_id not in default_orchestrator._runs
+            and task_id not in default_orchestrator._event_buffers
+        ):
+            req = AgentTaskRequest(
+                task_id=task_id,
+                goal=goal,
+                context={
+                    "force_bad_first_step": force_bad_first_step,
+                    "force_degrade": force_degrade,
+                },
+            )
+            async for event in default_orchestrator.engine.execute_task_stream(req):
+                yield f"data: {json.dumps(event)}\n\n"
+            return
+
         async for event in default_orchestrator.subscribe_events(task_id):
             yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(
         event_generator(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 

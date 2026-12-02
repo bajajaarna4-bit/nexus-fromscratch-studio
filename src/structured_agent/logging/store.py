@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.pool import NullPool, StaticPool
 
 from structured_agent.logging.redactor import SecretRedactor, default_redactor
 
@@ -150,7 +151,14 @@ class SQLAlchemyValidationFailureStore(BaseValidationFailureStore):
         self.sampling_rate = max(0.0, min(1.0, sampling_rate))
         self.max_snippet_length = max_snippet_length
 
-        self.engine: AsyncEngine = create_async_engine(self.db_url, echo=False)
+        engine_kwargs: dict[str, Any] = {"echo": False}
+        if self.db_url.startswith("sqlite+aiosqlite"):
+            if ":memory:" in self.db_url:
+                engine_kwargs["poolclass"] = StaticPool
+            else:
+                engine_kwargs["poolclass"] = NullPool
+
+        self.engine: AsyncEngine = create_async_engine(self.db_url, **engine_kwargs)
         self.session_factory: async_sessionmaker[AsyncSession] = async_sessionmaker(
             self.engine,
             expire_on_commit=False,

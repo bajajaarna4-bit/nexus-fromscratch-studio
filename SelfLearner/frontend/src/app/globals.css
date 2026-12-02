@@ -3,13 +3,30 @@
 @tailwind utilities;
 
 :root {
-  --background: #090d16;
+  --background: #070b14;
   --foreground: #f1f5f9;
 }
 
 body {
   color: var(--foreground);
-  background: var(--background);
+  background: radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.08), transparent 40%),
+    radial-gradient(circle at 85% 20%, rgba(6, 182, 212, 0.08), transparent 45%),
+    var(--background);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   min-height: 100vh;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out forwards;
 }

@@ -23,7 +23,7 @@ def configure_structured_logging(log_level: str = "INFO", json_format: bool = Tr
     """Configure structlog and standard logging to render structured JSON events."""
     logging.basicConfig(
         format="%(message)s",
-        stream=sys.stdout,
+        stream=sys.stderr,
         level=getattr(logging, log_level.upper(), logging.INFO),
     )
 
@@ -43,7 +43,7 @@ def configure_structured_logging(log_level: str = "INFO", json_format: bool = Tr
 
     structlog.configure(
         processors=processors,
-        logger_factory=structlog.PrintLoggerFactory(),
+        logger_factory=structlog.PrintLoggerFactory(file=sys.stderr),
         wrapper_class=structlog.make_filtering_bound_logger(
             getattr(logging, log_level.upper(), logging.INFO)
         ),

@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from structured_agent.core.enforcer import OutputEnforcer
 from structured_agent.llm.protocol import LLMClient
-from structured_agent.llm.types import ChatMessage, Role, TokenUsage
+from structured_agent.llm.types import ChatMessage, LLMResponse, Role, TokenUsage
 from structured_agent.retry.classifier import is_retryable_error
 from structured_agent.retry.exceptions import (
     AttemptRecord,
@@ -38,6 +38,7 @@ class RetryEngine:
         hooks: RetryHooks | None = None,
         model: str | None = None,
         sleeper: Callable[[float], Awaitable[None]] | None = None,
+        initial_response: LLMResponse | None = None,
     ) -> T:
         """Execute model generation with self-healing retry guarantees.
 
@@ -113,12 +114,15 @@ class RetryEngine:
             response_format = OutputEnforcer.build_native_response_format(schema_cls)
 
             try:
-                llm_response = await client.generate(
-                    working_messages,
-                    model=current_model,
-                    temperature=temperature,
-                    response_format=response_format,
-                )
+                if attempt == 1 and initial_response is not None:
+                    llm_response = initial_response
+                else:
+                    llm_response = await client.generate(
+                        working_messages,
+                        model=current_model,
+                        temperature=temperature,
+                        response_format=response_format,
+                    )
             except Exception as provider_err:
                 duration = time.perf_counter() - start_wall_time
                 record = AttemptRecord(

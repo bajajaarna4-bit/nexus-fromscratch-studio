@@ -7,6 +7,9 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Union
 from pydantic import BaseModel, Field
 
 from app.core.logging import get_logger
+from app.safety.approval_queue import ApprovalQueue
+from app.safety.audit import AuditLog
+from app.safety.permissions import PermissionPolicy, ToolPermissionLevel
 
 logger = get_logger("selflearner.agent.tools")
 
@@ -29,21 +32,32 @@ class ToolDefinition(BaseModel):
     description: str
     parameters: Dict[str, Any]  # JSON Schema specification
     is_risky: bool = False
+    permission: Optional[ToolPermissionLevel] = None
     # Handler is not serialized
     handler: Optional[Callable[..., Any]] = Field(default=None, exclude=True)
 
 
 class ToolRegistry:
-    """Registry maintaining active agent tools and supervising execution with human-in-the-loop policies."""
+    """Registry maintaining active agent tools and supervising execution with permissions, approval queue, and audit logging."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        permission_policy: Optional[PermissionPolicy] = None,
+        audit_log: Optional[AuditLog] = None,
+        approval_queue: Optional[ApprovalQueue] = None,
+    ) -> None:
         self._tools: Dict[str, ToolDefinition] = {}
+        self.audit_log = audit_log or AuditLog()
+        self.permission_policy = permission_policy or PermissionPolicy(audit_log=self.audit_log)
+        self.approval_queue = approval_queue
         self._register_default_tools()
 
     def register(self, tool: ToolDefinition) -> None:
         """Register a new tool."""
+        if tool.permission is not None:
+            self.permission_policy.set_permission(tool.name, tool.permission, actor="system", reason="Tool registration")
         self._tools[tool.name] = tool
-        logger.debug(f"Registered tool '{tool.name}' (is_risky={tool.is_risky})")
+        logger.debug(f"Registered tool '{tool.name}' (is_risky={tool.is_risky}, permission={self.permission_policy.get_permission(tool.name, tool.is_risky).value})")
 
     def get(self, name: str) -> Optional[ToolDefinition]:
         return self._tools.get(name)
@@ -71,7 +85,7 @@ class ToolRegistry:
         arguments: Dict[str, Any],
         approval_hook: Optional[ApprovalHook] = None,
     ) -> ToolResult:
-        """Execute a tool with parameter validation, timing, and human approval verification."""
+        """Execute a tool with permission checks, approval queue/hook, timing, and full audit logging."""
         tool = self.get(name)
         if not tool or not tool.handler:
             return ToolResult(
@@ -80,25 +94,70 @@ class ToolRegistry:
                 output=f"Error: Tool '{name}' is not registered in the system.",
             )
 
-        # Human Approval Gate for Risky Tools
-        if tool.is_risky and approval_hook is not None:
-            logger.info(f"Tool '{name}' is flagged as risky. Requesting human operator approval...")
-            try:
-                approved = await approval_hook(name, arguments)
-            except Exception as e:
-                logger.error(f"Approval hook error: {e}")
-                approved = False
+        perm = self.permission_policy.get_permission(name, default_is_risky=tool.is_risky)
 
-            if not approved:
-                logger.warning(f"Execution of tool '{name}' was rejected by human operator.")
-                return ToolResult(
+        # 1. Blocked Tools Gate
+        if perm == ToolPermissionLevel.BLOCKED:
+            self.audit_log.log(
+                action_type="tool_blocked",
+                target=name,
+                status="blocked",
+                actor="agent",
+                risk_level="critical",
+                details={"arguments": arguments, "permission": perm.value},
+            )
+            logger.warning(f"Tool '{name}' execution blocked by safety permission policy.")
+            return ToolResult(
+                tool_name=name,
+                success=False,
+                output=f"Action blocked: Tool '{name}' is classified as 'blocked' by the safety policy.",
+                metadata={"permission": perm.value},
+            )
+
+        # 2. Human Approval Gate for Needs-Approval / Risky Tools
+        if perm == ToolPermissionLevel.NEEDS_APPROVAL:
+            if approval_hook is not None:
+                logger.info(f"Tool '{name}' requires approval. Requesting human operator approval...")
+                try:
+                    approved = await approval_hook(name, arguments)
+                except Exception as e:
+                    logger.error(f"Approval hook error: {e}")
+                    approved = False
+
+                if not approved:
+                    self.audit_log.log(
+                        action_type="approval_decided",
+                        target=name,
+                        status="rejected",
+                        actor="human",
+                        risk_level="high",
+                        details={"arguments": arguments},
+                    )
+                    logger.warning(f"Execution of tool '{name}' was rejected by human operator.")
+                    return ToolResult(
+                        tool_name=name,
+                        success=False,
+                        output=f"Action rejected: Human operator denied execution permission for '{name}'.",
+                        rejected_by_human=True,
+                        metadata={"permission": perm.value},
+                    )
+            elif self.approval_queue is not None:
+                logger.info(f"Tool '{name}' requires dashboard approval. Queuing request...")
+                approved = await self.approval_queue.request_and_wait(
                     tool_name=name,
-                    success=False,
-                    output=f"Action rejected: Human operator denied execution permission for '{name}'.",
-                    rejected_by_human=True,
+                    arguments=arguments,
+                    reason=f"Tool '{name}' requires human approval.",
                 )
+                if not approved:
+                    return ToolResult(
+                        tool_name=name,
+                        success=False,
+                        output=f"Action rejected: Dashboard operator denied or timed out approval for '{name}'.",
+                        rejected_by_human=True,
+                        metadata={"permission": perm.value},
+                    )
 
-        # Execute handler
+        # 3. Execute handler
         start_time = time.perf_counter()
         try:
             if inspect.iscoroutinefunction(tool.handler):
@@ -108,20 +167,38 @@ class ToolRegistry:
 
             duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
             out_str = str(raw_out) if not isinstance(raw_out, str) else raw_out
+            self.audit_log.log(
+                action_type="tool_execution",
+                target=name,
+                status="allowed",
+                actor="agent",
+                risk_level="medium" if perm == ToolPermissionLevel.NEEDS_APPROVAL else "low",
+                details={"duration_ms": duration_ms, "permission": perm.value},
+            )
             return ToolResult(
                 tool_name=name,
                 success=True,
                 output=out_str,
                 duration_ms=duration_ms,
+                metadata={"permission": perm.value},
             )
         except Exception as exc:
             duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+            self.audit_log.log(
+                action_type="tool_execution",
+                target=name,
+                status="failed",
+                actor="agent",
+                risk_level="medium",
+                details={"error": str(exc), "duration_ms": duration_ms},
+            )
             logger.error(f"Tool '{name}' failed during execution: {exc}", exc_info=True)
             return ToolResult(
                 tool_name=name,
                 success=False,
                 output=f"Tool Execution Error in '{name}': {str(exc)}",
                 duration_ms=duration_ms,
+                metadata={"permission": perm.value},
             )
 
     def _register_default_tools(self) -> None:

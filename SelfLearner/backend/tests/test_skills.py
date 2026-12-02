@@ -8,7 +8,7 @@
 - Skill registry integration and agent loop extraction hook.
 """
 
-import asyncio
+import inspect
 import sys
 import unittest
 from pathlib import Path
@@ -19,7 +19,7 @@ backend_dir = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(backend_dir))
 
 from app.agent.loop import AgentLoop, AgentLoopState, StepRecord
-from app.agent.providers import MockLLMProvider
+from app.agent.providers import LLMResponse, MockLLMProvider, ToolCall
 from app.agent.tools import ToolRegistry
 from app.memory.manager import MemoryManager
 from app.skills.extractor import SkillExtractor
@@ -39,26 +39,42 @@ from app.skills.vector_store import SkillVectorStore
 T = TypeVar("T")
 
 
+def run_coroutine_sync(coro: Coroutine[Any, Any, T]) -> T:
+    """Reliable coroutine trampoline runner executing async functions synchronously."""
+    stack: List[Any] = [coro]
+    val: Any = None
+    exc: Any = None
+    while stack:
+        current = stack[-1]
+        try:
+            if exc is not None:
+                to_raise = exc
+                exc = None
+                sub = current.throw(to_raise)
+            else:
+                sub = current.send(val)
+            val = None
+            if inspect.iscoroutine(sub):
+                stack.append(sub)
+            else:
+                val = sub
+        except StopIteration as e:
+            stack.pop()
+            val = e.value
+        except Exception as e:
+            stack.pop()
+            exc = e
+            if not stack:
+                raise
+    return val
+
+
 class AsyncTestMixin:
     """Helper mixin to execute asynchronous coroutines synchronously in unittest."""
 
     @staticmethod
     def run_async(coro: Coroutine[Any, Any, T]) -> T:
-        """Trampoline async generator or coroutine without relying on event loop thread shutdown."""
-        try:
-            current_loop = asyncio.get_event_loop()
-        except RuntimeError:
-            current_loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(current_loop)
-
-        if not current_loop.is_running():
-            return current_loop.run_until_complete(coro)
-
-        # Coroutine trampoline for already running loop or nested execution
-        task = asyncio.create_task(coro)
-        while not task.done():
-            current_loop._run_once()  # type: ignore
-        return task.result()
+        return run_coroutine_sync(coro)
 
 
 class TestSkillModels(unittest.TestCase):
@@ -402,22 +418,20 @@ class T(unittest.TestCase):
         skill_v2 = self.run_async(self.library.add_version("increment_number", v2_code, v2_tests))
         self.assertEqual(skill_v2.active_version, 2)
 
-        # Simulate 1 success and 3 failures in production
+        # Simulate 1 success and 2 failures in production (min_eval_invocations=3 -> 1/3 = 0.33 < 0.70 triggers rollback!)
         res1 = self.run_async(self.library.execute("increment_number", {"val": 10}))
         self.assertTrue(res1.success)
         self.assertFalse(res1.rolled_back)
 
         res2 = self.run_async(self.library.execute("increment_number", {"val": -1}))
         self.assertFalse(res2.success)
+        self.assertFalse(res2.rolled_back)
 
+        # 3rd run: success rate is now 1/3 = 0.33 (below 0.70 threshold after >= 3 runs) -> triggers rollback!
         res3 = self.run_async(self.library.execute("increment_number", {"val": -2}))
         self.assertFalse(res3.success)
-
-        # 4th run: success rate is now 1/4 = 0.25 (below 0.70 threshold after >= 3 runs) -> triggers rollback!
-        res4 = self.run_async(self.library.execute("increment_number", {"val": -3}))
-        self.assertFalse(res4.success)
-        self.assertTrue(res4.rolled_back, "Should trigger automatic rollback")
-        self.assertIsNotNone(res4.rollback_reason)
+        self.assertTrue(res3.rolled_back, "Should trigger automatic rollback")
+        self.assertIsNotNone(res3.rollback_reason)
 
         # Verify active version rolled back to version 1!
         rolled_back_skill = self.library.get_skill("increment_number")
@@ -428,10 +442,10 @@ class T(unittest.TestCase):
         self.assertEqual(rolled_back_skill.rollback_history[0].trigger, "success_rate_drop")
 
         # Subsequent execution now uses restored version 1 (which supports negatives)
-        res5 = self.run_async(self.library.execute("increment_number", {"val": -10}))
-        self.assertTrue(res5.success)
-        self.assertEqual(res5.version_used, 1)
-        self.assertEqual(res5.output, {"res": -9})
+        res4 = self.run_async(self.library.execute("increment_number", {"val": -10}))
+        self.assertTrue(res4.success)
+        self.assertEqual(res4.version_used, 1)
+        self.assertEqual(res4.output, {"res": -9})
 
     def test_manual_rollback(self) -> None:
         c1 = ExtractedSkillCandidate(
@@ -490,8 +504,22 @@ class TestSkillRegistryAndAgentLoopIntegration(AsyncTestMixin, unittest.TestCase
         # Step 1: Run code in sandbox to compute factorial
         # Step 2: Conclude with final answer
         scripted_responses = [
-            '{"thought": "Compute factorial using python in sandbox", "tool_calls": [{"name": "run_python_in_sandbox", "arguments": {"code": "def factorial(n):\\n    return 1 if n <= 1 else n * factorial(n - 1)\\nprint(factorial(5))"}}]}',
-            '{"thought": "Task complete", "content": "The factorial of 5 is 120.", "tool_calls": []}',
+            LLMResponse(
+                thought="Compute factorial using python in sandbox",
+                tool_calls=[
+                    ToolCall(
+                        name="run_python_in_sandbox",
+                        arguments={
+                            "code": "def factorial(n: int) -> int:\n    return 1 if n <= 1 else n * factorial(n - 1)\nprint(factorial(5))"
+                        },
+                    )
+                ],
+            ),
+            LLMResponse(
+                thought="Task complete",
+                content="The factorial of 5 is 120.",
+                tool_calls=[],
+            ),
         ]
         provider = MockLLMProvider(scripted_responses=scripted_responses)
 
